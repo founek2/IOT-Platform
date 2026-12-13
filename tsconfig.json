@@ -9,6 +9,9 @@
     ],
     "references": [
         {
+            "path": "./modules/logger"
+        },
+        {
             "path": "./modules/common"
         },
         {

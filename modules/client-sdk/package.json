@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "buffer": "^6.0.3",
-    "common": "workspace:modules/common",
+    "logger": "workspace:modules/logger",
     "mqtt": "^5.16.0"
   },
   "devDependencies": {

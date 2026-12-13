@@ -91,12 +91,13 @@ pipeline {
         stage('Deploy prod') {
             when { branch "release*" }
             environment {
-                TRIGGER_API_KEY = credentials('docker-compose-trigger-api-key-free')
+                TRIGGER_API_KEY_FREE = credentials('docker-compose-trigger-api-key-free')
+                TRIGGER_API_KEY = credentials('docker-compose-trigger-api-key')
             }
 
             steps {
-               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://free.host.doma:8080/trigger/IOT-hosting-prod/iot-server'
-               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://free.iotplatforma.cloud:9020/trigger/IOT-bots-prod'
+               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY_FREE" --ipv4 http://free.host.doma:8080/trigger/IOT-hosting-prod/iot-server'
+               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-bots-prod'
             }
         }
 

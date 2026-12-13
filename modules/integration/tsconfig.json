@@ -12,7 +12,7 @@
     },
     "references": [
         {
-            "path": "../common"
+            "path": "../logger"
         },
         {
             "path": "../client-sdk/tsconfig.build.json"

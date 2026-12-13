@@ -63,6 +63,7 @@
     "dotenv": "^18.0.4",
     "hat": "^0.0.3",
     "jsonwebtoken": "^8.5.1",
+    "logger": "workspace:modules/logger",
     "mongoose": "^9.10.4",
     "node-dotify": "^1.1.0",
     "node-fetch": "^2.7.0",

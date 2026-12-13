@@ -8,8 +8,6 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
-# mongodb-memory-server (common's test dependency) would download MongoDB binaries otherwise
-ENV MONGOMS_DISABLE_POSTINSTALL=1
 
 # Workspace manifests first so the dependency layer stays cached across source changes
 COPY package.json yarn.lock .yarnrc.yml tsconfig-base.json ./
@@ -27,9 +25,10 @@ COPY modules/common/package.json ./modules/common/
 COPY modules/entrypoint/package.json ./modules/entrypoint/
 COPY modules/frontend/package.json ./modules/frontend/
 COPY modules/integration/package.json ./modules/integration/
+COPY modules/logger/package.json ./modules/logger/
 RUN yarn workspaces focus integration
 
-COPY modules/common ./modules/common
+COPY modules/logger ./modules/logger
 COPY modules/client-sdk ./modules/client-sdk
 COPY modules/integration ./modules/integration
 RUN yarn workspace integration build \

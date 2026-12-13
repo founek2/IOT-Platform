@@ -2,5 +2,11 @@
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "paths": {}
-    }
+    },
+    // "references" are not inherited through "extends"
+    "references": [
+        {
+            "path": "../logger"
+        }
+    ]
 }

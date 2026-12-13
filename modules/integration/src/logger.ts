@@ -1,5 +1,5 @@
-import { logger } from "common/logger";
+import { logger } from "logger";
 
-/** The logger the client SDK writes to as well, see common/logger in the IOT-Platform monorepo */
+/** The logger the client SDK writes to as well, see modules/logger */
 export { logger };
 export type Logger = typeof logger;

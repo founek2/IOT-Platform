@@ -9,6 +9,11 @@
             "node"
         ]
     },
+    "references": [
+        {
+            "path": "../logger"
+        }
+    ],
     "include": [
         "./src"
     ],

@@ -1,6 +1,6 @@
 import { MqttClient } from "mqtt";
 import { PropertyClass, PropertyDataType } from "./type.js";
-import { logger } from "common/logger";
+import { logger } from "logger";
 import { Buffer } from "buffer";
 
 export interface SetMeta {

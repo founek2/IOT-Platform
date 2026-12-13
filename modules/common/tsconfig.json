@@ -9,6 +9,11 @@
             "jest"
         ]
     },
+    "references": [
+        {
+            "path": "../logger"
+        }
+    ],
     "include": [
         "./src"
     ],

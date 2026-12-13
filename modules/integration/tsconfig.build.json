@@ -7,7 +7,7 @@
     // "references" are not inherited through "extends"
     "references": [
         {
-            "path": "../common/tsconfig.build.json"
+            "path": "../logger"
         },
         {
             "path": "../client-sdk/tsconfig.build.json"

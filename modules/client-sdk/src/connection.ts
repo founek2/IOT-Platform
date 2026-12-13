@@ -5,7 +5,7 @@ import type { ILocalStorage } from "./storage.js";
 import { Property, PropertyArgs } from "./property.js";
 import { Buffer } from "buffer";
 import connect from "./mqtt.js";
-import { logger } from "common/logger";
+import { logger } from "logger";
 import { EventEmitter } from "./eventEmitter.js";
 
 export enum DeviceStatus {

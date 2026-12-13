@@ -1,0 +1,25 @@
+{
+    "name": "logger",
+    "version": "1.0.0",
+    "description": "Console logger shared by IoT Platform modules (Node.js and browsers), level set by LOG_LEVEL",
+    "license": "GPL-3.0-only",
+    "private": true,
+    "type": "module",
+    "main": "./lib/index.js",
+    "types": "./lib/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/index.d.ts",
+            "import": "./lib/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -b tsconfig.json",
+        "dev": "tsc -w",
+        "clean": "rm -rf tsconfig.tsbuildinfo ./lib"
+    },
+    "devDependencies": {
+        "@types/node": "^26.6.3",
+        "typescript": "^6.0.3"
+    }
+}

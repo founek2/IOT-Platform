@@ -1,5 +1,5 @@
 import mqtt, { MqttClient } from 'mqtt';
-import { logger } from 'common/logger';
+import { logger } from "logger";
 
 export default function connect(brokerUrl: string, config: mqtt.IClientOptions) {
     logger.debug(`Creating MQTT client host=${brokerUrl}:${config.port} username=${config.username}`);
