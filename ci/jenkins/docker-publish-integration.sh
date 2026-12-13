@@ -14,7 +14,4 @@ else
     tag="$hash-${channel#latest-}"
 fi
 
-docker buildx inspect integration-builder > /dev/null 2>&1 || docker buildx create --name integration-builder
-docker buildx build --builder integration-builder --platform linux/amd64,linux/arm64 \
-    -f modules/integration/Dockerfile \
-    -t "$name:$tag" -t "$name:$channel" --push --progress plain .
+ci/jenkins/docker-buildx.sh -f modules/integration/Dockerfile -t "$name:$tag" -t "$name:$channel" .

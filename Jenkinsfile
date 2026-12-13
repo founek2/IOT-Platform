@@ -25,7 +25,7 @@ pipeline {
             }
             post {
                 success {
-                    archiveArtifacts artifacts: 'integration.tar.gz', fingerprint: true
+                    archiveArtifacts artifacts: 'assets.zip, integration.tar.gz', fingerprint: true
                 }
             }
         }
