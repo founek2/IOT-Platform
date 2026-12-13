@@ -17,6 +17,7 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "dev": "tsc --watch --preserveWatchOutput",
+    "test": "yarn build && node --test 'test/**/*.test.ts'",
     "clean": "rm -rf dist tsconfig.tsbuildinfo tsconfig.build.tsbuildinfo"
   },
   "dependencies": {

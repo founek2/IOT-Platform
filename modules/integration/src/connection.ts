@@ -1,10 +1,10 @@
 import { ComponentType, DeviceCommand } from "./type.js";
-import * as mqtt from "mqtt";
+import type * as mqtt from "mqtt";
 import { Node } from "./node.js";
 import type { ILocalStorage } from "./storage.js";
 import { Property, PropertyArgs } from "./property.js";
 import { Buffer } from "buffer";
-import connect from "./mqtt.js"
+import connect from "./mqtt.js";
 import { logger } from "common/logger";
 import { EventEmitter } from "./eventEmitter.js";
 
@@ -24,13 +24,24 @@ interface store {
   apiKey: string;
 }
 
+/** NODE_ENV in Node.js; in browsers only if the bundler replaces `process.env.NODE_ENV` */
+function nodeEnv(): string | undefined {
+  return typeof process === "undefined" ? undefined : process.env.NODE_ENV;
+}
+
+type Mode = "pairing" | "paired";
+
+const PAIRING_PREFIX = "prefix";
+/** How long a graceful disconnect may take before the socket is dropped. */
+const CLOSE_TIMEOUT_MS = 5000;
+
 export class Platform extends EventEmitter {
   deviceId: string;
   deviceName: string;
   meta: null | store = null;
   userName: string;
   client: mqtt.MqttClient;
-  prefix = "prefix";
+  prefix = PAIRING_PREFIX;
   nodes: Node[] = [];
   sensorCnt = -1;
   status: DeviceStatus = DeviceStatus.lost;
@@ -38,13 +49,18 @@ export class Platform extends EventEmitter {
   mqttPort: number;
   localStorage: ILocalStorage;
 
+  /** Extra topics registered via subscribeTopic, (re)subscribed on every connect in paired mode. */
+  private customTopics = new Set<string>();
+  /** Serializes client shutdown/startup so two clients never share the clientId at once. */
+  private lifecycle: Promise<void> = Promise.resolve();
+
   constructor(
     deviceId: string,
     userName: string,
     deviceName: string,
     mqttHost: string,
     mqttPort: number,
-    localStorage: ILocalStorage
+    localStorage: ILocalStorage,
   ) {
     super();
     this.deviceId = deviceId;
@@ -52,7 +68,7 @@ export class Platform extends EventEmitter {
     this.deviceName = deviceName;
     this.mqttHost = mqttHost;
     this.mqttPort = mqttPort;
-    // temporary fix
+    // assigned by init()
     this.client = undefined as any;
     this.localStorage = localStorage;
 
@@ -60,10 +76,11 @@ export class Platform extends EventEmitter {
     if (storedItem) this.meta = JSON.parse(storedItem);
   }
 
-  init = () => {
-    if (!this.isPaired()) return this.connectPairing();
-    return this.connect();
-  };
+  init = () => this.start(this.isPaired() ? "paired" : "pairing");
+
+  connect = () => this.start("paired");
+
+  connectPairing = () => this.start("pairing");
 
   isPaired = () => {
     return this.meta;
@@ -71,7 +88,7 @@ export class Platform extends EventEmitter {
 
   forgot = () => {
     this.meta = null;
-    this.prefix = "prefix";
+    this.prefix = PAIRING_PREFIX;
     this.localStorage.removeItem(this.deviceId);
   };
 
@@ -83,89 +100,156 @@ export class Platform extends EventEmitter {
       rejectUnauthorized: false,
       keepalive: 30,
       will: {
-        topic: `${this.getDevicePrefix()}/$state`,
+        topic: this.stateTopic(),
         payload: Buffer.from(DeviceStatus.lost, "utf-8"),
         retain: true,
         qos: 1,
       },
-      clientId: `mqttjs_${this.deviceId}`
-    }
-  }
+      clientId: `mqttjs_${this.deviceId}`,
+      // Subscriptions are re-done in onConnect, together with everything else.
+      resubscribe: false,
+      // Connect only after the previous client is fully closed (see start).
+      manualConnect: true,
+    };
+  };
 
-  createMqttInstance = (userName: string, password: string, applyListeners: (client: mqtt.MqttClient) => void) => {
-    if (this.client) this.client.end(true);
-
-    const config = this.mqttParams(userName, password);
-    this.client = connect(this.mqttHost, config)
-    applyListeners(this.client)
-  }
-
-  connect = () => {
-    if (this.meta === null) {
+  /**
+   * Replace the current client with a fresh one for the given mode.
+   * Every mode switch (pairing -> paired, restart, reset, invalid apiKey) goes through here.
+   * Reconnects after network failures are handled by mqtt.js itself and only trigger onConnect.
+   */
+  private start = (mode: Mode): Promise<void> => {
+    if (mode === "paired" && this.meta === null) {
       logger.error("cant connect without apiKey");
+      return this.lifecycle;
+    }
+
+    const previous = this.client;
+
+    this.prefix = mode === "paired" ? `v2/${this.userName}` : PAIRING_PREFIX;
+    const client = mode === "paired"
+      ? connect(this.mqttHost, this.mqttParams(`device=${this.userName}/${this.deviceId}`, this.meta!.apiKey))
+      : connect(this.mqttHost, this.mqttParams(`guest=${this.deviceId}`, this.userName));
+    this.client = client;
+    this.nodes.forEach((node) => node.updateClient(this.getDevicePrefix(), client, mode === "paired"));
+
+    // Events of a replaced client (still closing) must be ignored.
+    const current = () => this.client === client;
+    client.on("connect", () => current() && this.onConnect(mode, client));
+    client.on("close", () => current() && (this.status = DeviceStatus.lost));
+    client.on("message", (topic, payload, packet) => current() && this.onMessage(mode, topic, payload, packet.retain));
+    client.on("error", (err: any) => {
+      if (current() && mode === "paired" && err.code === 4 && nodeEnv() !== "production") {
+        logger.error("Invalid userName/password, forgeting apiKey");
+        this.forgot();
+        this.start("pairing");
+      }
+    });
+
+    this.lifecycle = this.lifecycle
+      .then(() => previous && this.close(previous))
+      .then(() => {
+        // a newer start() may have replaced this client in the meantime
+        if (current()) client.connect();
+      })
+      .catch((err) => void logger.error("mqtt lifecycle error", err));
+    return this.lifecycle;
+  };
+
+  /** Runs on the first connect and on every automatic reconnect. */
+  private onConnect = (mode: Mode, client: mqtt.MqttClient) => {
+    logger.info(`mqtt connected (${mode})`);
+    const devicePrefix = this.getDevicePrefix();
+
+    this.publishStatus(DeviceStatus.init);
+
+    const topics = [`${devicePrefix}/$cmd/set`];
+    if (mode === "pairing") topics.push(`${devicePrefix}/$config/apiKey/set`);
+    else {
+      this.nodes.forEach((node) => topics.push(...node.setTopics(devicePrefix)));
+      topics.push(...this.customTopics);
+    }
+    client.subscribe(topics);
+
+    this.advertise();
+    // republish last known values, anything set while offline was not sent
+    this.nodes.forEach((node) => node.publishValues());
+
+    this.publishStatus(DeviceStatus.ready);
+    if (mode === "paired") this.emit("connect", client);
+  };
+
+  private onMessage = (mode: Mode, topic: string, payload: Buffer, retained = false) => {
+    const devicePrefix = this.getDevicePrefix();
+    const message = payload.toString();
+    const sensitive = topic === `${devicePrefix}/$config/apiKey/set` ||
+      this.nodes.some((node) => node.isSensitiveTopic(devicePrefix, topic));
+    logger.debug("message", topic, sensitive ? "<redacted>" : message);
+
+    if (topic === `${devicePrefix}/$cmd/set`) {
+      if (message === DeviceCommand.restart) {
+        logger.warning("Restarting...");
+        this.start(mode);
+      } else if (message === DeviceCommand.reset) {
+        logger.info("Reseting...");
+        this.forgot();
+        this.start("pairing");
+      }
       return;
     }
 
-    this.prefix = `v2/${this.userName}`;
-
-    const applyListeners = (client: mqtt.MqttClient) => {
-      this.publishStatus(DeviceStatus.init);
-
-      logger.debug("connecting as paired device");
-      // client.subscribe("v2/device/" + this.deviceId + "/apiKey");
-      client.subscribe(`${this.getDevicePrefix()}/$cmd/set`);
-
-      this.advertise();
-
-      this.nodes.forEach((node) => {
-        node.subscribe(this.getDevicePrefix(), client)
-        node.updateClient(this.getDevicePrefix(), client)
-      });
-
-      client.on("message", (topic, payload) => {
-        const message = payload.toString();
-        logger.debug("message", topic, message);
-        if (topic === `${this.getDevicePrefix()}/$cmd/set`) {
-          if (message === DeviceCommand.restart) {
-            logger.warning("Restarting...");
-            this.publishStatus(DeviceStatus.disconnected)
-            client.end();
-            this.connect();
-          } else if (message === DeviceCommand.reset) {
-            logger.info("Reseting...");
-            this.publishStatus(DeviceStatus.disconnected)
-            client.end();
-            this.forgot();
-            this.connectPairing();
-          }
-        } else {
-          this.emit("message", topic, payload)
-        }
-
-      });
-
-      client.on("error", (err: any) => {
-        if (err.code === 4 && process.env.NODE_ENV !== "production") {
-          // Invalid login
-          logger.error("Invalid userName/password, forgeting apiKey");
-
-          client.end();
-          this.forgot();
-          this.connectPairing();
-        }
-      });
-
-      client.on("reconnect", () => this.publishStatus(DeviceStatus.ready))
-      client.on("disconnect", () => this.publishStatus(DeviceStatus.lost))
-      client.on("connect", () => {
-        this.emit("connect", client);
-      });
-
-      this.publishStatus(DeviceStatus.ready)
+    if (mode === "pairing") {
+      if (topic === `${devicePrefix}/$config/apiKey/set`) {
+        this.meta = { apiKey: message };
+        this.localStorage.setItem(this.deviceId, JSON.stringify(this.meta));
+        logger.info("GOT apiKey -> reconect");
+        this.publishStatus(DeviceStatus.paired);
+        this.start("paired");
+      }
+      return;
     }
 
-    this.createMqttInstance(`device=${this.userName}/${this.deviceId}`, this.meta.apiKey, applyListeners)
+    this.nodes.forEach((node) => node.handleMessage(devicePrefix, topic, message, { retained }));
+    this.emit("message", topic, payload);
+  };
 
+  /** Gracefully disconnect a client so the broker does not publish its will. */
+  private close = async (client: mqtt.MqttClient) => {
+    // A closed client must never reconnect. With manualConnect, mqtt.js resets `disconnecting` once end()
+    // finishes, so a late socket "close" (end() called while still connecting) would start the reconnect
+    // timer and the zombie would fight the replacement client over the same clientId forever.
+    client.options.reconnectPeriod = 0;
+    if (!client.stream) return; // never connected
+
+    // Whatever happens, the connection must be gone once close() resolves, or a replacement client
+    // would fight it over the same clientId.
+    const drop = (reason: string, err?: unknown) => {
+      logger.warning(`mqtt ${reason}, dropping connection`, ...(err === undefined ? [] : [err]));
+      client.stream.destroy();
+    };
+
+    if (!client.connected) {
+      try {
+        await client.endAsync(true);
+      } catch (err) {
+        drop("forced disconnect failed", err);
+      }
+      return;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const stateTopic = client.options.will?.topic;
+      if (stateTopic) client.publish(stateTopic, DeviceStatus.disconnected, { retain: true });
+
+      const timeout = new Promise<"timeout">((resolve) => timer = setTimeout(() => resolve("timeout"), CLOSE_TIMEOUT_MS));
+      const result = await Promise.race([client.endAsync(), timeout]);
+      if (result === "timeout") drop("graceful disconnect timed out");
+    } catch (err) {
+      drop("graceful disconnect failed", err);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   addNode = (nodeId: string, name: string, componentType: ComponentType) => {
@@ -183,102 +267,66 @@ export class Platform extends EventEmitter {
     node.addProperty(args);
   };
 
+  /** $state is retained, same as the will, so it always reflects the latest state. */
   publishStatus = (status: DeviceStatus) => {
-    if (!this.client.disconnecting || !this.client.disconnected) {
-      const topic = `${this.getDevicePrefix()}/$state`
-      this.client.publish(topic, status)
-      this.status = status;
-      logger.debug("Publishing status", topic, status)
-    }
+    this.status = status;
+    if (!this.client?.connected) return;
+
+    const topic = this.stateTopic();
+    this.client.publish(topic, status, { retain: true });
+    logger.debug("Publishing status", topic, status);
   };
 
   getDevicePrefix = () => `${this.prefix}/${this.deviceId}`;
 
+  private stateTopic = () => `${this.getDevicePrefix()}/$state`;
+
+  private isPairedMode = () => this.prefix !== PAIRING_PREFIX;
+
   /**
-   * Advertise all features, nodes and properties
+   * Advertise all features, nodes and properties.
+   * Attributes are retained in paired mode; the pairing namespace is temporary, so nothing is retained there.
    */
   advertise = () => {
     const devicePrefix = this.getDevicePrefix();
-    this.client.publish(`${devicePrefix}/$name`, this.deviceName);
-    this.client.publish(`${devicePrefix}/$realm`, this.userName);
-    this.client.publish(`${devicePrefix}/$nodes`, this.nodes.map((node) => node.nodeId).join());
+    const retain = this.isPairedMode();
+    this.client.publish(`${devicePrefix}/$name`, this.deviceName, { retain });
+    this.client.publish(`${devicePrefix}/$realm`, this.userName, { retain });
+    this.client.publish(`${devicePrefix}/$nodes`, this.nodes.map((node) => node.nodeId).join(), { retain });
 
-    this.nodes.forEach(node => node.advertise(devicePrefix, this.client));
-  }
-
-  connectPairing = () => {
-    this.prefix = "prefix";
-    const applyListeners = (client: mqtt.MqttClient) => {
-      this.publishStatus(DeviceStatus.init);
-
-      const devicePrefix = this.getDevicePrefix();
-      client.subscribe(`${devicePrefix}/$config/apiKey/set`);
-      client.subscribe(`${devicePrefix}/$cmd/set`);
-
-      this.advertise()
-
-      this.nodes.forEach((node) => {
-        // Only allow publishing values, do not allow setting
-        node.updateClient(this.getDevicePrefix(), client)
-      });
-
-      client.on("message", (topic: string, message: Buffer) => {
-        if (topic === this.getDevicePrefix() + "/$config/apiKey/set") {
-          this.meta = { apiKey: message.toString() };
-          this.localStorage.setItem(this.deviceId, JSON.stringify(this.meta));
-          logger.info("GOT apiKey -> reconect");
-
-          this.publishStatus(DeviceStatus.paired);
-          this.publishStatus(DeviceStatus.disconnected);
-
-          client.end()
-          this.connect();
-        }
-      });
-
-      client.on("reconnect", () => this.publishStatus(DeviceStatus.ready))
-      client.on("disconnect", () => this.publishStatus(DeviceStatus.lost))
-
-      this.publishStatus(DeviceStatus.ready)
-    }
-
-    this.createMqttInstance(`guest=${this.deviceId}`, this.userName, applyListeners)
+    this.nodes.forEach((node) => node.advertise(devicePrefix, this.client, retain));
   };
 
   publishPropertyData = (
     propertyId: string,
     value: string | ((node: Node, property: Property) => string),
   ) => {
-    const node = this.nodes.find(({ properties }) =>
-      properties.some((prop) => prop.propertyId === propertyId)
-    );
-    const property = node?.properties.find((prop) =>
-      prop.propertyId === propertyId
-    );
+    const node = this.nodes.find(({ properties }) => properties.some((prop) => prop.propertyId === propertyId));
+    const property = node?.properties.find((prop) => prop.propertyId === propertyId);
     if (!node || !property) {
       return logger.error(`unable to locate node with property ${propertyId}`);
     }
 
-    const finalValue = typeof value === "function"
-      ? value(node, property)
-      : value;
+    const finalValue = typeof value === "function" ? value(node, property) : value;
 
-    property.setValue(finalValue)
+    property.setValue(finalValue);
   };
 
-  disconnect = async () => {
-    this.publishStatus(DeviceStatus.disconnected);
-    await this.client.endAsync()
+  disconnect = () => {
+    const client = this.client;
+    this.lifecycle = this.lifecycle
+      .then(() => client && this.close(client))
+      .then(() => void (this.status = DeviceStatus.disconnected))
+      .catch((err) => void logger.error("mqtt lifecycle error", err));
+    return this.lifecycle;
   };
-
 
   /**
    * Will register topic once paired with platform
    * @param topic string
-   * @returns 
    */
   subscribeTopic = (topic: string) => {
-    if (this.prefix.startsWith("v2/"))
-      return this.client.subscribe(topic)
-  }
+    this.customTopics.add(topic);
+    if (this.isPairedMode() && this.client?.connected) this.client.subscribe(topic);
+  };
 }

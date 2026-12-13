@@ -16,6 +16,15 @@ The package entry point is `dist/index.js`. It is ESM and can be imported by Nod
 import { Platform, ComponentType, PropertyDataType } from 'integration';
 ```
 
+## Test
+
+The connection lifecycle tests (`test/`) run against the built package and need an MQTT broker that allows anonymous access. Without `MQTT_TEST_PORT` they are skipped:
+
+```sh
+docker run --rm -p 127.0.0.1:18830:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
+MQTT_TEST_PORT=18830 yarn workspace integration test
+```
+
 ## Runtime notes
 
 - Node.js clients can connect to an MQTT broker using the URL accepted by MQTT.js, such as `mqtts://broker.example`.
