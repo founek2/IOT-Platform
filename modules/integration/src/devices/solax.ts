@@ -1,0 +1,196 @@
+import { z } from "zod";
+import { Platform, ComponentType, PropertyDataType, PropertyClass } from "client-sdk";
+import { FactoryFn } from '../types.js';
+import { platformDevice } from "../utils/device.js";
+
+const MIN_6 = 6 * 60 * 1000; /* ms */
+
+export const Schema = z.object({
+    solaxApiKey: z.string(),
+    solaxRegistrationNumber: z.string(),
+    solaxMqttPassword: z.string(),
+})
+type SolaxConfig = z.infer<typeof Schema>;
+
+
+export const factory: FactoryFn<SolaxConfig> = function (config, device, logger, storage) {
+    interface SolaxResponse {
+        success: boolean;
+        exception: string;
+        result: {
+            inverterSN: string;
+            sn: string;
+            acpower: number; // výkon střídače co přes něj teče sem i tam [W]
+            yieldtoday: number; //  dnešní výroba [kWh]
+            yieldtotal: number; //  celková výroba [kWh]
+            feedinpower: number; //  co leze z baráku [W]
+            feedinenergy: number; //  co leze z baráku [kWh]
+            consumeenergy: number; //  Spotřeba střídače [kWh]
+            feedinpowerM2: number; //  Výroba ? střídače [W]
+            soc: number;
+            peps1: number;
+            peps2: number;
+            peps3: number;
+            inverterType: string;
+            inverterStatus: string;
+            uploadTime: string;
+            batPower: number; //  Výkon baterie [W]
+            powerdc1: number | null;
+            powerdc2: number | null;
+            powerdc3: number | null;
+            powerdc4: number | null;
+            batStatus: string;
+        };
+    }
+
+    function getData() {
+        return fetch(
+            `https://www.solaxcloud.com:9443/proxy/api/getRealtimeInfo.do?tokenId=${device.solaxApiKey}&sn=${device.solaxRegistrationNumber}`
+        )
+            .then((res) => {
+                if (!res.ok) {
+                    throw Error('Invalid response ' + res.status);
+                }
+
+                return res.json();
+            })
+            .then(data => {
+                const body = data as SolaxResponse;
+                if (!body.success) {
+                    throw Error(`Invalid response body: ${JSON.stringify(body)}`);
+                }
+
+                return body.result;
+            });
+    }
+
+    const plat = new Platform(device.id, config.userName, device.name, config.mqtt.uri, config.mqtt.port, storage);
+
+    const nodeLight = plat.addNode('invertor', 'Střídač', ComponentType.sensor);
+    const nodeBattery = plat.addNode('battery', 'Baterie', ComponentType.sensor);
+
+    const feedInPowerProperty = nodeLight.addProperty({
+        propertyId: 'feedinpower',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'W',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Výstup do sítě',
+    });
+
+    const powerDcProperty = nodeLight.addProperty({
+        propertyId: 'powerdc',
+        propertyClass: PropertyClass.Voltage,
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'W',
+        name: 'Okamžitý Výkon FE pole',
+    });
+
+    const acPowerProeprty = nodeLight.addProperty({
+        propertyId: 'acpower',
+        propertyClass: PropertyClass.Voltage,
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'W',
+        name: 'Okamžitý Výkon střídače',
+    });
+
+    const yieldTodayProperty = nodeLight.addProperty({
+        propertyId: 'yieldtoday',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'kWh',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Dnešní výroba',
+    });
+
+    const batPowerProperty = nodeLight.addProperty({
+        propertyId: 'batPower',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'W',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Tok z/do baterie',
+    });
+
+    const consumeEnergyProperty = nodeLight.addProperty({
+        propertyId: 'consumeenergy',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'kWh',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Celkový odběr ze sítě',
+    });
+
+    const feedInEnergyProperty = nodeLight.addProperty({
+        propertyId: 'feedinenergy',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'kWh',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Celkem dodáno do sítě',
+    });
+
+    const yieldTotalProperty = nodeLight.addProperty({
+        propertyId: 'yieldtotal',
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: 'kWh',
+        propertyClass: PropertyClass.Voltage,
+        name: 'Celková výroba',
+    });
+
+    // baterry
+    const socProperty = nodeBattery.addProperty({
+        propertyId: 'soc',
+        propertyClass: PropertyClass.Pressure,
+        dataType: PropertyDataType.float,
+        unitOfMeasurement: '%',
+        name: 'Baterie',
+    });
+
+    const batStatusProperty = nodeBattery.addProperty({
+        propertyId: 'batStatus',
+        dataType: PropertyDataType.float,
+        name: 'Baterie status',
+    });
+
+    const powerDc1Property = nodeBattery.addProperty({
+        propertyId: 'powerdc1',
+        dataType: PropertyDataType.float,
+        name: 'Okamžitý výkon FE pole 1',
+    });
+
+    const powerDc2Property = nodeBattery.addProperty({
+        propertyId: 'powerdc2',
+        dataType: PropertyDataType.float,
+        name: 'Okamžitý výkon FE pole 2',
+    });
+
+    let lastUploadTime: string | undefined;
+    async function syncPlatform() {
+        try {
+            const data = await getData();
+            if (data.uploadTime === lastUploadTime) {
+                return;
+            } else {
+                lastUploadTime = data.uploadTime;
+            }
+
+            feedInPowerProperty.setValue(data.feedinpower.toFixed(0))
+            acPowerProeprty.setValue(data.acpower.toFixed(0))
+            socProperty.setValue(data.soc.toFixed(0))
+            yieldTodayProperty.setValue(data.yieldtoday.toFixed(1))
+            yieldTotalProperty.setValue(data.yieldtotal.toFixed(0))
+            batPowerProperty.setValue(data.batPower.toFixed(0))
+            batStatusProperty.setValue(data.batStatus);
+            feedInEnergyProperty.setValue(data.feedinenergy.toFixed(0))
+            consumeEnergyProperty.setValue(data.consumeenergy.toFixed(0))
+            powerDc1Property.setValue((data.powerdc1 || 0).toFixed(0));
+            powerDc2Property.setValue((data.powerdc2 || 0).toFixed(0))
+
+            powerDcProperty.setValue(
+                ((data.powerdc1 || 0) + (data.powerdc2 || 0) + (data.powerdc3 || 0) + (data.powerdc4 || 0)).toFixed(0)
+            );
+        } catch (err) {
+            logger.error("Failed to sync", err);
+        }
+    }
+
+    plat.init();
+
+    return platformDevice(plat, logger, { poll: { fn: syncPlatform, interval: MIN_6 } });
+}

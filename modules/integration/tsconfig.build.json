@@ -1,0 +1,16 @@
+{
+    "extends": "./tsconfig.json",
+    "exclude": [
+        "./dist",
+        "src/**/*_test.ts"
+    ],
+    // "references" are not inherited through "extends"
+    "references": [
+        {
+            "path": "../common/tsconfig.build.json"
+        },
+        {
+            "path": "../client-sdk/tsconfig.build.json"
+        }
+    ]
+}

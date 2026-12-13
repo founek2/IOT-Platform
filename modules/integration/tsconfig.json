@@ -1,0 +1,27 @@
+{
+    "extends": "../../tsconfig-base.json",
+    "compilerOptions": {
+        "rootDir": "./src",
+        "outDir": "./dist",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "allowJs": true,
+        "types": [
+            "node"
+        ]
+    },
+    "references": [
+        {
+            "path": "../common"
+        },
+        {
+            "path": "../client-sdk/tsconfig.build.json"
+        }
+    ],
+    "include": [
+        "./src"
+    ],
+    "exclude": [
+        "./dist"
+    ]
+}

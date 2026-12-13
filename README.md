@@ -51,9 +51,9 @@ You can now open browser and see the login screen. First user, who will register
 
 # There is more
 
-- Deno library <https://github.com/founek2/IOT-Platform-deno>
+- Client SDK (Node.js, browsers) [modules/client-sdk](./modules/client-sdk)
 - Arduino library <https://github.com/founek2/IOT-Platform-arduino>
-- Integrations <https://github.com/founek2/IOT-Platform-integration>
+- Integrations [modules/integration](./modules/integration)
   - zigbee2mqtt
   - Frigate (NVR)
   - and much more...

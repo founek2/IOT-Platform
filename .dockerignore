@@ -1,3 +1,11 @@
 **/node_modules
 .env
 /docker
+**/*.tsbuildinfo
+modules/*/dist
+modules/*/lib
+modules/frontend/build
+modules/integration/_media
+**/local-storage
+.yarn/cache
+.yarn/install-state.gz

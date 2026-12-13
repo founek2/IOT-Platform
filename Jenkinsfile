@@ -72,6 +72,22 @@ pipeline {
             }
         }
 
+        stage('Building integration image prod') {
+            when { branch "release*" }
+
+            steps {
+                sh "ci/jenkins/docker-publish-integration.sh latest"
+            }
+        }
+
+        stage('Building integration image dev') {
+            when { branch "develop*" }
+
+            steps {
+                sh "ci/jenkins/docker-publish-integration.sh latest-beta"
+            }
+        }
+
         stage('Deploy prod') {
             when { branch "release*" }
             environment {
@@ -80,6 +96,7 @@ pipeline {
 
             steps {
                sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://free.host.doma:8080/trigger/IOT-hosting-prod/iot-server'
+               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://free.iotplatforma.cloud:9020/trigger/IOT-bots-prod'
             }
         }
 
@@ -91,6 +108,7 @@ pipeline {
 
             steps {
                 sh 'curl  -X POST -H  "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-hosting-dev/iot-server'
+                sh 'curl  -X POST -H  "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-bots-dev'
             }
         }
     }
