@@ -1,4 +1,4 @@
-import { ComponentType, Platform, PropertyDataType } from 'integration';
+import { ComponentType, Platform, PropertyDataType } from 'client-sdk';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDevicesQuery } from '../endpoints/devices.js';

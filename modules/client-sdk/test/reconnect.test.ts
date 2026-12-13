@@ -3,7 +3,7 @@
  *
  * Needs a broker that allows anonymous access, e.g.:
  *   docker run --rm -p 127.0.0.1:18830:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
- *   MQTT_TEST_PORT=18830 yarn workspace integration test
+ *   MQTT_TEST_PORT=18830 yarn workspace client-sdk test
  * Without MQTT_TEST_PORT the tests are skipped.
  *
  * The device connects through a local TCP proxy, so the tests can cut the

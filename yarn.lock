@@ -6850,6 +6850,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"client-sdk@workspace:*, client-sdk@workspace:modules/client-sdk":
+  version: 0.0.0-use.local
+  resolution: "client-sdk@workspace:modules/client-sdk"
+  dependencies:
+    "@types/node": "npm:^26.6.3"
+    buffer: "npm:^6.0.3"
+    common: "workspace:modules/common"
+    mqtt: "npm:^5.16.0"
+    typescript: "npm:^6.0.3"
+  languageName: unknown
+  linkType: soft
+
 "clipboard-copy@npm:^4.0.1":
   version: 4.0.1
   resolution: "clipboard-copy@npm:4.0.1"
@@ -9521,6 +9533,7 @@ __metadata:
     browserslist: "npm:^4.28.0"
     buffer: "npm:^6.0.3"
     caniuse-lite: "npm:^1.0.30001812"
+    client-sdk: "workspace:*"
     clipboard-copy: "npm:^4.0.1"
     clsx: "npm:^1.2.1"
     common: "workspace:*"
@@ -9528,7 +9541,6 @@ __metadata:
     dnd-core: "npm:^16.0.1"
     events: "npm:^3.3.0"
     history: "npm:^5.3.0"
-    integration: "workspace:*"
     normalizr: "npm:^3.6.2"
     notistack: "npm:^2.0.8"
     plotly.js: "npm:^2.32.0"
@@ -10761,18 +10773,6 @@ __metadata:
   checksum: 10/314ae176e8d4deb3def56106da8002b462221c174ddb7ce0c49ee72c8cd1f9044f7b10cc555a7d8850982c3b9ca96fc212122749f5234bc2b6fb05fb942ed566
   languageName: node
   linkType: hard
-
-"integration@workspace:*, integration@workspace:modules/integration":
-  version: 0.0.0-use.local
-  resolution: "integration@workspace:modules/integration"
-  dependencies:
-    "@types/node": "npm:^26.6.3"
-    buffer: "npm:^6.0.3"
-    common: "workspace:modules/common"
-    mqtt: "npm:^5.16.0"
-    typescript: "npm:^6.0.3"
-  languageName: unknown
-  linkType: soft
 
 "internal-slot@npm:^1.0.7":
   version: 1.0.7

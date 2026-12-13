@@ -1,7 +1,7 @@
 import { Box, Button, Checkbox, TextField } from '@mui/material';
 import React, { useEffect, useState } from 'react';
 import { Dialog } from '../components/Dialog.js';
-//import { Platform } from 'integration';
+//import { Platform } from 'client-sdk';
 import { generateDeviceId } from '../utils/generateDeviceId.js';
 import { getCurrentUser } from '../selectors/getters.js';
 import { useAppDispatch, useAppSelector } from '../hooks/index.js';

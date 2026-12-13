@@ -7,13 +7,13 @@ This TypeScript client communicates with [IoT Platform](https://prod.iotplatform
 From the monorepo root, build the compiled JavaScript and declarations with:
 
 ```sh
-yarn workspace integration build
+yarn workspace client-sdk build
 ```
 
 The package entry point is `dist/index.js`. It is ESM and can be imported by Node.js or a browser bundler:
 
 ```ts
-import { Platform, ComponentType, PropertyDataType } from 'integration';
+import { Platform, ComponentType, PropertyDataType } from 'client-sdk';
 ```
 
 ## Test
@@ -22,7 +22,7 @@ The connection lifecycle tests (`test/`) run against the built package and need 
 
 ```sh
 docker run --rm -p 127.0.0.1:18830:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
-MQTT_TEST_PORT=18830 yarn workspace integration test
+MQTT_TEST_PORT=18830 yarn workspace client-sdk test
 ```
 
 ## Runtime notes
