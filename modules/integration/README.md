@@ -20,7 +20,7 @@ docker run --network host -v ./data:/app/local-storage -v ./config.yaml:/config.
     docker-registry.iotdomu.cz/iot-platform/integration
 ```
 
-Images are published by Jenkins: `latest` from `release*` branches, `latest-beta` from `develop*` branches.
+Images are published by Jenkins: `latest` (and the version) from release tags, `latest-beta` from the `develop` branch.
 
 Environment variables:
 

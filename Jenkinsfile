@@ -1,27 +1,37 @@
+// prod: a release tag (v2.18.0) pushed from develop
+// dev:  the develop branch
+// anything else (feature branches, PRs): build + test only
+def releaseChannel() {
+    if (env.TAG_NAME ==~ /v\d+\..*/) return 'prod'
+    if (env.BRANCH_NAME == 'develop') return 'dev'
+    return ''
+}
+
 pipeline {
- 	// Clean workspace before doing anything
-    // deleteDir()
     agent { label 'docker-node' }
 
+    options {
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        CHANNEL = releaseChannel()
+    }
+
     stages {
-        stage ('Install dependencies') {
+        stage('Install dependencies') {
             steps {
-                sh "yarn"
+                sh 'yarn install --immutable'
             }
         }
 
-        stage ('Clean') {
+        stage('Build') {
             steps {
-                sh "yarn clean:all"
-            }
-        }
-        
-        stage ('Build') {
-            steps {
-                sh "yarn build:all"
-                sh "ci/jenkins/bundle-zip.sh"
-                sh "yarn workspace integration build"
-                sh "ci/jenkins/bundle-integration.sh"
+                sh 'yarn clean:all'
+                sh 'yarn build:all'
+                sh 'yarn workspace integration build'
+                sh 'ci/jenkins/bundle-zip.sh'
+                sh 'ci/jenkins/bundle-integration.sh'
             }
             post {
                 success {
@@ -29,94 +39,39 @@ pipeline {
                 }
             }
         }
-          
-        stage('Release prod') {
-            when { branch "release*" }
 
+        stage('Test') {
+            steps {
+                sh 'yarn workspace integration test'
+            }
+        }
+
+        stage('Release') {
+            when { expression { env.CHANNEL in ['prod', 'dev'] } }
             environment {
                 USER_CREDENTIALS = credentials('Jenkins-iot')
             }
-   
             steps {
-                script {
-                    sh "ci/jenkins/release.sh"
-                }
+                sh 'ci/jenkins/release.sh "$CHANNEL"'
             }
         }
 
-        stage('Release dev') {
-            when { branch "develop*" }
+        stage('Build images') {
+            when { expression { env.CHANNEL in ['prod', 'dev'] } }
+            steps {
+                sh 'ci/jenkins/docker-publish.sh "$CHANNEL"'
+                sh 'ci/jenkins/docker-publish-integration.sh "$CHANNEL"'
+            }
+        }
 
+        stage('Deploy') {
+            when { expression { env.CHANNEL in ['prod', 'dev'] } }
             environment {
-                USER_CREDENTIALS = credentials('Jenkins-iot')
-            }
-   
-            steps {
-                script {
-                    sh "ci/jenkins/release-dev.sh"
-                }
-            }
-        }
-
-
-        stage('Building image prod') {
-            when { branch "release*" }
-
-            steps{
-                script {
-                    sh "ci/jenkins/docker-publish.sh"
-                }
-            }
-        }
-
-        stage('Building image dev') {
-            when { branch "develop*" }
-
-            steps{
-                script {
-                    sh "ci/jenkins/docker-publish-dev.sh"
-                }
-            }
-        }
-
-        stage('Building integration image prod') {
-            when { branch "release*" }
-
-            steps {
-                sh "ci/jenkins/docker-publish-integration.sh latest"
-            }
-        }
-
-        stage('Building integration image dev') {
-            when { branch "develop*" }
-
-            steps {
-                sh "ci/jenkins/docker-publish-integration.sh latest-beta"
-            }
-        }
-
-        stage('Deploy prod') {
-            when { branch "release*" }
-            environment {
+                TRIGGER_API_KEY = credentials('docker-compose-trigger-api-key')
                 TRIGGER_API_KEY_FREE = credentials('docker-compose-trigger-api-key-free')
-                TRIGGER_API_KEY = credentials('docker-compose-trigger-api-key')
             }
-
             steps {
-               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY_FREE" --ipv4 http://free.host.doma:8080/trigger/IOT-hosting-prod/iot-server'
-               sh 'curl -X POST -H "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-bots-prod'
-            }
-        }
-
-        stage('Deploy dev') {
-            when { branch "develop*" }
-            environment {
-                TRIGGER_API_KEY = credentials('docker-compose-trigger-api-key')
-            }
-
-            steps {
-                sh 'curl  -X POST -H  "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-hosting-dev/iot-server'
-                sh 'curl  -X POST -H  "X-API-Key: $TRIGGER_API_KEY" --ipv4 http://docker.host.doma:9020/trigger/IOT-bots-dev'
+                sh 'ci/jenkins/deploy.sh "$CHANNEL"'
             }
         }
     }

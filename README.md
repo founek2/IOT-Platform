@@ -1,6 +1,6 @@
 # IoT Platform
 
-[![Build Status](https://jenkins.iotdomu.cz/buildStatus/icon?job=IoT+Platform%2Frelease)](https://jenkins.iotdomu.cz/job/IoT%20Platform/job/release/)
+[![Build Status](https://jenkins.iotdomu.cz/buildStatus/icon?job=IoT+Platform%2Fdevelop)](https://jenkins.iotdomu.cz/job/IoT%20Platform/job/develop/)
 
 [Documentation](https://founek2.github.io/IOT-Platform/)
 
@@ -48,6 +48,22 @@ You can now open browser and see the login screen. First user, who will register
 - [http://localhost:81](http://localhost:82) - INFLUXDB_PORT
 - [localhost:1883](http://localhost:1883) - MQTT
 - [localhost:8883](http://localhost:8883) - MQTT over TLS
+
+## Releasing
+
+Jenkins (`Jenkinsfile`) builds every branch. Pushes to `develop` deploy the dev environment
+(images tagged `latest-beta` and `v<last release>-<commits>-g<hash>`).
+
+A production release is an annotated tag on a `develop` commit; the first line of its message
+is the release title:
+
+```bash
+git tag -a v2.18.0 -m "Short release title"
+git push origin v2.18.0
+```
+
+The tag build publishes the GitHub release with `assets.zip`, pushes the images tagged with the
+version and `latest`, and deploys production.
 
 # There is more
 
