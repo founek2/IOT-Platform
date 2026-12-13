@@ -1,6 +1,5 @@
 **/node_modules
 .env
-/docker
 **/*.tsbuildinfo
 modules/*/dist
 modules/*/lib
