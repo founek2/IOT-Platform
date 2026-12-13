@@ -3,7 +3,7 @@ import { Server as serverIO } from 'socket.io';
 import handlePrefix from './mqtt/prefix.js';
 import handleV2 from './mqtt/v2.js';
 import { Maybe } from 'purify-ts/Maybe';
-import type { IClientPublishOptions, MqttClient, IClientOptions } from 'mqtt';
+import type { IClientPublishOptions, MqttClient } from 'mqtt';
 import { NotificationService } from './NotificationService.js';
 import { InfluxService, logger } from 'common';
 
@@ -60,6 +60,9 @@ function applyListeners(io: serverIO, cl: MqttClient, notificationService: Notif
     cl.on('disconnect', async function (err) {
         logger.error('mqtt connection disconnect', err);
     });
+    cl.on('offline', function () {
+        logger.warning('mqtt offline, reconnecting');
+    });
 }
 
 export class MqttService {
@@ -76,31 +79,39 @@ export class MqttService {
 
     connect = async (io: serverIO, getUser: GetUser) => {
         let user = (await getUser()).extractNullable()
-
-        // Refresh every 10 mins
-        setInterval(async () => {
-            user = (await getUser()).extractNullable()
-        }, 10 * 60 * 1000)
-
-        const transformWsUrl: IClientOptions["transformWsUrl"] = (url, options, client) => {
-            client.options.username = user?.userName;
-            client.options.password = user?.password;
-
-            return url;
+        const refreshUser = async () => {
+            try {
+                user = (await getUser()).extractNullable()
+            } catch (err) {
+                logger.error('mqtt failed to refresh credentials', err)
+            }
         }
 
+        // The temporary password rotates (see TemporaryPass), refresh it every 10 mins
+        setInterval(refreshUser, 10 * 60 * 1000)
+
         logger.info("Connecting to mqtt", this.config.url)
-        this.client = mqtt.connect(this.config.url, {
+        const client = mqtt.connect(this.config.url, {
             username: user?.userName,
             password: user?.password,
             port: this.config.port,
             rejectUnauthorized: false,
             keepalive: 30,
-            transformWsUrl
+            // mqtt.js >= 5.16 gives up after a refused CONNACK (e.g. an expired password) unless this is set
+            reconnectOnConnackError: true,
         });
+        // Every reconnect must use the latest password, whatever the transport. mqtt.js emits `reconnect`
+        // right before it builds the CONNECT packet from client.options.
+        client.on('reconnect', () => {
+            client.options.username = user?.userName;
+            client.options.password = user?.password;
+            // a refused attempt is retried after reconnectPeriod, with whatever this fetches meanwhile
+            void refreshUser();
+        });
+        this.client = client;
 
-        applyListeners(io, this.client, this.notificationService, this.influxService);
-        return this.client;
+        applyListeners(io, client, this.notificationService, this.influxService);
+        return client;
     }
 
     publishStr(topic: string, message: string, opt: IClientPublishOptions = {}): boolean {

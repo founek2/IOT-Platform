@@ -110,6 +110,8 @@ export class Platform extends EventEmitter {
       resubscribe: false,
       // Connect only after the previous client is fully closed (see start).
       manualConnect: true,
+      // mqtt.js >= 5.16 stops for good after a refused CONNACK (e.g. the auth backend briefly unavailable)
+      reconnectOnConnackError: true,
     };
   };
 

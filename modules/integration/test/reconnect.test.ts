@@ -30,6 +30,9 @@ class FlakyProxy {
   private server = net.createServer((client) => this.accept(client));
   private sockets = new Set<net.Socket>();
   private up = true;
+  /** Answer every CONNECT with a refused CONNACK (not authorized), like a broker whose auth backend is down. */
+  refuse = false;
+  attempts = 0;
   port = 0;
 
   static async start() {
@@ -42,6 +45,13 @@ class FlakyProxy {
   private accept(client: net.Socket) {
     if (!this.up) {
       client.destroy();
+      return;
+    }
+    this.attempts++;
+    if (this.refuse) {
+      client.on("error", () => {});
+      // answer the CONNECT packet with CONNACK: not authorized
+      client.once("data", () => client.end(Buffer.from([0x20, 0x02, 0x00, 0x05])));
       return;
     }
     const upstream = net.connect(BROKER.port, BROKER.hostname);
@@ -281,6 +291,27 @@ test("a failed graceful disconnect still drops the connection before a replaceme
     if (replacementConnects !== 1) throw new Error(`replacement reconnected ${replacementConnects - 1} time(s)`);
   } finally {
     await replacement.disconnect();
+  }
+});
+
+test("a refused connection keeps retrying until the broker accepts it", opts, async () => {
+  const proxy = await FlakyProxy.start();
+  const deviceId = uniqueId("dev");
+  const platform = new Platform(deviceId, "user", "Device", "mqtt://127.0.0.1", proxy.port, memoryStorage({
+    [deviceId]: JSON.stringify({ apiKey: "key" }),
+  }));
+  let connects = 0;
+  platform.on("connect", () => connects++);
+
+  try {
+    proxy.refuse = true;
+    platform.init();
+    await waitFor("several refused attempts", () => proxy.attempts >= 3);
+    proxy.refuse = false;
+    await waitFor("connected once the broker accepts", () => connects === 1 && platform.client.connected);
+  } finally {
+    await platform.disconnect();
+    proxy.close();
   }
 });
 
