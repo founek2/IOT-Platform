@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and pushes the integration image (modules/integration) for amd64 + arm64.
+# Builds and pushes the integration image (modules/integration) for amd64 + arm64
+# from integration.tar.gz made by ci/jenkins/bundle-integration.sh.
 # Usage: docker-publish-integration.sh <channel tag>   e.g. "latest" (release) or "latest-beta" (develop)
 set -e
 

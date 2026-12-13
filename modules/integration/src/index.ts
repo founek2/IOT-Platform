@@ -60,7 +60,7 @@ const sourceExtension = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
 const availableModules = Object.fromEntries(await Promise.all(moduleTypes.map(async (moduleType) => {
     const names: string[] = [];
     for (const entry of await readdir(new URL(`./${moduleType}/`, import.meta.url), { withFileTypes: true })) {
-        if (entry.isFile() && entry.name.endsWith(sourceExtension) && !entry.name.endsWith(`_test${sourceExtension}`)) {
+        if (entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(sourceExtension) && !entry.name.endsWith(`_test${sourceExtension}`)) {
             names.push(entry.name.slice(0, -sourceExtension.length));
         }
     }

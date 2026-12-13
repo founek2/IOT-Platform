@@ -1,7 +1,8 @@
-# Build from the monorepo root:
+# Packs the natively built integration, run from the monorepo root:
+#   yarn workspace integration build && ci/jenkins/bundle-integration.sh
 #   docker build -f modules/integration/Dockerfile .
 
-FROM node:26-slim AS build
+FROM node:26-slim AS deps
 WORKDIR /app
 
 # Toolchain for native addons without prebuilds (utf-8-validate, bufferutil)
@@ -9,30 +10,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
-# Workspace manifests first so the dependency layer stays cached across source changes
-COPY package.json yarn.lock .yarnrc.yml tsconfig-base.json ./
-COPY types ./types
-COPY .yarn/releases ./.yarn/releases
 # Node 26 images no longer bundle yarn, use the repository's pinned release
 RUN printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-*.cjs "$@"\n' > /usr/local/bin/yarn \
     && chmod +x /usr/local/bin/yarn
-# Yarn needs every workspace manifest of the project (update when adding a module)
-COPY modules/backend/package.json ./modules/backend/
-COPY modules/backend-auth/package.json ./modules/backend-auth/
-COPY modules/backend-mqtt/package.json ./modules/backend-mqtt/
-COPY modules/client-sdk/package.json ./modules/client-sdk/
-COPY modules/common/package.json ./modules/common/
-COPY modules/entrypoint/package.json ./modules/entrypoint/
-COPY modules/frontend/package.json ./modules/frontend/
-COPY modules/integration/package.json ./modules/integration/
-COPY modules/logger/package.json ./modules/logger/
-RUN yarn workspaces focus integration
 
-COPY modules/logger ./modules/logger
-COPY modules/client-sdk ./modules/client-sdk
-COPY modules/integration ./modules/integration
-RUN yarn workspace integration build \
-    && yarn workspaces focus integration --production \
+ADD integration.tar.gz ./
+RUN yarn workspaces focus integration --production \
     && rm -rf .yarn/cache .yarn/install-state.gz
 
 FROM node:26-slim
@@ -50,7 +33,7 @@ ENV NODE_ENV=production \
     STORAGE_PATH=/app/local-storage \
     NODE_TLS_REJECT_UNAUTHORIZED=0
 
-COPY --from=build /app /app
+COPY --from=deps /app /app
 WORKDIR /app/modules/integration
 
 CMD ["node", "dist/index.js", "--config", "/config.yaml"]

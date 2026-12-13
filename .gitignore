@@ -70,3 +70,4 @@ modules/*/*.tsbuildinfo
 .VSCodeCounter
 build.zip
 assets.zip
+integration.tar.gz

@@ -43,9 +43,12 @@ yarn workspace integration start --config ./config.yaml  # runs dist/
 ```
 
 Modules in `src/{devices,bridges,bots,custom}` are discovered at startup, so a new
-device type only needs a new file there. Build the Docker image from the repository root:
+device type only needs a new file there. The Docker image is made from the natively built
+module (Jenkins does the same and keeps `integration.tar.gz` as a build artifact); from the
+repository root:
 
 ```bash
+yarn workspace integration build && ci/jenkins/bundle-integration.sh
 docker build -f modules/integration/Dockerfile -t integration .
 ```
 

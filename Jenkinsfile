@@ -20,6 +20,13 @@ pipeline {
             steps {
                 sh "yarn build:all"
                 sh "ci/jenkins/bundle-zip.sh"
+                sh "yarn workspace integration build"
+                sh "ci/jenkins/bundle-integration.sh"
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'integration.tar.gz', fingerprint: true
+                }
             }
         }
           

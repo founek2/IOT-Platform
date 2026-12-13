@@ -1,0 +1,3 @@
+# Only the bundle from ci/jenkins/bundle-integration.sh is needed
+*
+!integration.tar.gz
