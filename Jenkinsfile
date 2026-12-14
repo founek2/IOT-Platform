@@ -1,8 +1,8 @@
 // prod: a release tag (v2.18.0) pushed from develop
 // dev:  the develop branch
-// anything else (feature branches, PRs): build + test only
+// anything else (feature branches, PRs, the v2.18.0-abc1234 tags of dev pre-releases): build + test only
 def releaseChannel() {
-    if (env.TAG_NAME ==~ /v\d+\..*/) return 'prod'
+    if (env.TAG_NAME ==~ /v\d+\.\d+\.\d+/) return 'prod'
     if (env.BRANCH_NAME == 'develop') return 'dev'
     return ''
 }

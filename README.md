@@ -51,8 +51,9 @@ You can now open browser and see the login screen. First user, who will register
 
 ## Releasing
 
-Jenkins (`Jenkinsfile`) builds every branch. Pushes to `develop` deploy the dev environment
-(images tagged `latest-beta` and `v<last release>-<commits>-g<hash>`).
+Jenkins (`Jenkinsfile`) builds every branch. Pushes to `develop` deploy the dev environment:
+images are tagged `latest-beta` and `v<last release>-<commit>` (e.g. `v2.18.0-abc1234`), and the
+`v2.0.0-beta` GitHub pre-release gets the build's assets and version.
 
 A production release is an annotated tag on a `develop` commit; the first line of its message
 is the release title:
