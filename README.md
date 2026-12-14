@@ -62,7 +62,7 @@ git tag -a v2.18.0 -m "Short release title"
 git push origin v2.18.0
 ```
 
-The tag build publishes the GitHub release with `assets.zip`, pushes the images tagged with the
+The tag build publishes the GitHub release with `assets.zip` and `integration.tar.gz`, pushes the images tagged with the
 version and `latest`, and deploys production.
 
 # There is more

@@ -29,7 +29,6 @@ pipeline {
             steps {
                 sh 'yarn clean:all'
                 sh 'yarn build:all'
-                sh 'yarn workspace integration build'
                 sh 'ci/jenkins/bundle-zip.sh'
                 sh 'ci/jenkins/bundle-integration.sh'
             }

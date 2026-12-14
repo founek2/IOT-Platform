@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Publishes assets.zip on GitHub: release.sh <prod|dev>
+# Publishes the release assets on GitHub: release.sh <prod|dev>
+#   assets.zip         backend + frontend (ci/jenkins/bundle-zip.sh)
+#   integration.tar.gz integration (ci/jenkins/bundle-integration.sh)
 #   prod: creates a GitHub release for the tag being built (TAG_NAME), notes from the tag message + commits
-#   dev:  replaces the asset of the v2.0.0-beta pre-release
+#   dev:  replaces the assets of the v2.0.0-beta pre-release
 set -e
 
 token="$USER_CREDENTIALS_PSW"
@@ -10,9 +12,17 @@ github() { # <method> <url> [curl args...]
     local method="$1" url="$2"; shift 2
     curl -fsS -X "$method" -H "Authorization: token $token" -H "Accept: application/vnd.github.v3+json" "$@" "$url"
 }
-upload_asset() { # <release id>
-    github POST "https://uploads.github.com/repos/founek2/IOT-Platform/releases/$1/assets?name=assets.zip" \
-        -H "Content-Type: application/octet-stream" --data-binary @assets.zip > /dev/null
+assets=(assets.zip integration.tar.gz)
+for asset in "${assets[@]}"; do
+    [ -f "$asset" ] || { echo "Missing release asset $asset" >&2; exit 1; }
+done
+upload_assets() { # <release id>
+    local asset
+    for asset in "${assets[@]}"; do
+        echo "Uploading $asset"
+        github POST "https://uploads.github.com/repos/founek2/IOT-Platform/releases/$1/assets?name=$asset" \
+            -H "Content-Type: application/octet-stream" --data-binary "@$asset" > /dev/null
+    done
 }
 
 case "${1:?channel required (prod | dev)}" in
@@ -29,15 +39,16 @@ case "${1:?channel required (prod | dev)}" in
         payload=$(jq -n --arg tag "$tag" --arg name "$tag $title" --arg body "$body" \
             '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: false}')
         id=$(github POST "$api/releases" --data "$payload" | jq -er '.id')
-        upload_asset "$id"
+        upload_assets "$id"
         ;;
     dev)
         release=$(github GET "$api/releases/tags/v2.0.0-beta")
         id=$(echo "$release" | jq -er '.id')
-        for asset_id in $(echo "$release" | jq -r '.assets[] | select(.name == "assets.zip") | .id'); do
+        names=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+        for asset_id in $(echo "$release" | jq -r --argjson names "$names" '.assets[] | select(.name as $n | $names | index($n)) | .id'); do
             github DELETE "$api/releases/assets/$asset_id"
         done
-        upload_asset "$id"
+        upload_assets "$id"
         ;;
     *) echo "Unknown channel '$1'" >&2; exit 1 ;;
 esac
