@@ -278,8 +278,12 @@ export const factory: FactoryFn<MatterConfig> = (config, bridge, logger, storage
                             if (!connected) throw new Error("Matter server is disconnected");
                             if (definition.command === "sync-time") {
                                 if (value !== "on") throw new Error("Expected on");
+                                // Millisecond granularity, as the Matter Server sends: a device already holding
+                                // a finer time than offered rejects it (Failure / TimeNotAccepted).
                                 await client.deviceCommand(node.node_id, endpoint, 56, "setUtcTime",
-                                    { utcTime: matterTime(Date.now()), granularity: 2 });
+                                    { utcTime: matterTime(Date.now()), granularity: 3 });
+                                // No attribute reports this command's result: confirm it so the UI leaves its pending state.
+                                property.setValue(value);
                             } else if (definition.command === "time-zone") {
                                 if (!isTimeZone(value)) throw new Error("Invalid time zone");
                                 await runTimeTask(async () => {
@@ -432,10 +436,35 @@ export const factory: FactoryFn<MatterConfig> = (config, bridge, logger, storage
         })();
     }
 
+    // Time Synchronization (cluster 56) events are handled here, not forwarded as properties.
+    // UTC time (TimeFailure, reconnects, daily resync) is pushed by the Matter Server itself
+    // (`--enable-time-sync`); the time zone and DST schedule are this bridge's job.
+    function handleTimeEvent(id: string, endpoint: number, eventId: number) {
+        if (eventId === 3) {
+            logger.info(`Matter node ${id} reported a time failure; UTC time is synchronized by the Matter Server`);
+        } else if (eventId === 0) {
+            // DSTTableEmpty: re-apply the bridge-managed time zone schedule, if there is one.
+            const key = timeKey(id, endpoint);
+            const saved = storage.getItem(key);
+            if (saved && isTimeZone(saved)) {
+                logger.info(`Matter node ${id} has an empty DST table; refreshing it`);
+                scheduleTimeRefresh(id, endpoint, saved, 0);
+            } else {
+                logger.debug(`Matter node ${id} has an empty DST table and no managed time zone`);
+            }
+        } else {
+            logger.debug(`Matter time synchronization event ${endpoint}/56/${eventId} on node ${id}`);
+        }
+    }
+
     client.addEventListener("nodes_changed", scheduleSync);
     client.addNodeEventListener((event: MatterNodeEvent) => {
         if (closing || !connected) return;
         const id = String(event.node_id);
+        if (event.cluster_id === 56) {
+            handleTimeEvent(id, event.endpoint_id, event.event_id);
+            return;
+        }
         const definition = mapEvent(event.endpoint_id, event.cluster_id, event.event_id);
         if (!definition) {
             logger.warning(`Unsupported Matter event ${event.endpoint_id}/${event.cluster_id}/${event.event_id} on node ${id}`);

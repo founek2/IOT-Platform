@@ -342,7 +342,8 @@ test("discovers nodes, forwards updates and commands, commissions without loggin
             assert.equal(utcRequest.args.cluster_id, 56);
             const utcPayload = utcRequest.args.payload as { utcTime: number; granularity: number };
             assert.ok(utcPayload.utcTime >= before && utcPayload.utcTime <= matterTime(Date.now()));
-            assert.equal(utcPayload.granularity, 2);
+            assert.equal(utcPayload.granularity, 3);
+            await waitFor(() => publications.some((p) => p.topic === syncTopic.replace(/\/set$/, "") && p.value === "on"));
             device.emit("message", zoneTopic, Buffer.from("invalid"), packet);
             await waitFor(() => errors.some((line) => line.includes("Invalid time zone")));
             assert.ok(!requests.some((request) => request.args.command_name === "setTimeZone"));
@@ -372,6 +373,19 @@ test("discovers nodes, forwards updates and commands, commissions without loggin
             device.emit("message", zoneTopic, Buffer.from("Europe/London"), packet);
             await waitFor(() => publications.some((p) => p.topic === zoneTopic.replace(/\/set$/, "") && p.value === "Europe/London"));
             assert.equal(stored.get("matter-matter-timezone-1-0"), "Europe/London");
+            // Time Synchronization events are handled by the bridge instead of being forwarded.
+            const timeEvent = (eventId: number) => sockets[0].send(JSON.stringify({ event: "node_event", data: {
+                node_id: 1, endpoint_id: 0, cluster_id: 56, event_id: eventId, event_number: eventId,
+                priority: 1, timestamp: 123, timestamp_type: 1, data: null,
+            } }));
+            const utcBeforeFailure = requests.filter((request) => request.args.command_name === "setUtcTime").length;
+            timeEvent(3); // left to the Matter Server
+            const dstBeforeEmpty = requests.filter((request) => request.args.command_name === "setDstOffset").length;
+            timeEvent(0);
+            await waitFor(() => requests.filter((request) => request.args.command_name === "setDstOffset").length ===
+                dstBeforeEmpty + 1);
+            assert.ok(!publications.some((p) => /\/e0-c56-event\d+$/.test(p.topic)));
+            assert.equal(requests.filter((request) => request.args.command_name === "setUtcTime").length, utcBeforeFailure);
             device.emit("message", "v2/test/matter-matter-1/endpoint1/e1-c6-a0/set", Buffer.from("false"), packet);
             await waitFor(() => requests.some((request) => request.args.command_name === "off"));
             device.emit("message", "v2/test/matter-matter-1/endpoint2/e2-c513-a18/set", Buffer.from("23.5"), packet);
