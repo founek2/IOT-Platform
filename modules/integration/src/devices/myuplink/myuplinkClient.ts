@@ -3,6 +3,8 @@ const REQUEST_TIMEOUT = 20 * 1000; /* ms */
 /** Refresh the token a bit earlier, so it does not expire during a request */
 const TOKEN_MARGIN = 60 * 1000; /* ms */
 
+type Scope = "READSYSTEM" | "WRITESYSTEM";
+
 export interface MyuplinkDevice {
     systemId: string;
     deviceId: string;
@@ -30,9 +32,10 @@ interface SystemsResponse {
     }[];
 }
 
-/** Read-only client of the myUplink public API, limited by the service to 25 requests per minute. */
+/** Client of the myUplink public API, limited by the service to 25 requests per minute. */
 export class MyuplinkClient {
-    private token?: { value: string; expiresAt: number };
+    /** Write access is requested only when something is changed */
+    private tokens = new Map<Scope, { value: string; expiresAt: number }>();
 
     constructor(private clientId: string, private clientSecret: string) { }
 
@@ -58,34 +61,50 @@ export class MyuplinkClient {
         return notifications ?? [];
     }
 
+    async setPoint(deviceId: string, parameterId: string, value: number): Promise<void> {
+        const res = await this.request(`/v2/devices/${encodeURIComponent(deviceId)}/points`, "WRITESYSTEM", {
+            method: "PATCH",
+            body: JSON.stringify({ [parameterId]: value }),
+        });
+        // 207 means that the parameter was not changed
+        if (res.status !== 200) throw new Error(`myUplink change of ${parameterId} failed with status ${res.status}`);
+    }
+
     private async get<T>(path: string): Promise<T> {
-        let res = await this.request(path);
-        if (res.status === 401) {
-            // The token may be revoked before its expiration
-            this.token = undefined;
-            res = await this.request(path);
-        }
+        const res = await this.request(path, "READSYSTEM");
         if (!res.ok) throw new Error(`myUplink request ${path.split("?")[0]} failed with status ${res.status}`);
 
         return await res.json() as T;
     }
 
-    private async request(path: string) {
-        const token = await this.getToken();
-        return fetch(API_URL + path, {
-            headers: { Authorization: `Bearer ${token}`, "Accept-Language": "cs-CZ" },
+    private async request(path: string, scope: Scope, init: { method?: string; body?: string } = {}): Promise<Response> {
+        const send = async () => fetch(API_URL + path, {
+            ...init,
+            headers: {
+                Authorization: `Bearer ${await this.getToken(scope)}`,
+                "Accept-Language": "cs-CZ",
+                "Content-Type": "application/json",
+            },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT),
         });
+
+        const res = await send();
+        if (res.status !== 401) return res;
+
+        // The token may be revoked before its expiration
+        this.tokens.delete(scope);
+        return send();
     }
 
-    private async getToken(): Promise<string> {
-        if (this.token && Date.now() < this.token.expiresAt) return this.token.value;
+    private async getToken(scope: Scope): Promise<string> {
+        const token = this.tokens.get(scope);
+        if (token && Date.now() < token.expiresAt) return token.value;
 
         const res = await fetch(`${API_URL}/oauth/token`, {
             method: "POST",
             body: new URLSearchParams({
                 grant_type: "client_credentials",
-                scope: "READSYSTEM",
+                scope,
                 client_id: this.clientId,
                 client_secret: this.clientSecret,
             }),
@@ -94,7 +113,7 @@ export class MyuplinkClient {
         if (!res.ok) throw new Error(`myUplink login failed with status ${res.status}, check client ID and secret`);
 
         const { access_token, expires_in } = await res.json() as { access_token: string; expires_in: number };
-        this.token = { value: access_token, expiresAt: Date.now() + expires_in * 1000 - TOKEN_MARGIN };
+        this.tokens.set(scope, { value: access_token, expiresAt: Date.now() + expires_in * 1000 - TOKEN_MARGIN });
         return access_token;
     }
 }

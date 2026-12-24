@@ -33,6 +33,19 @@ export const toBoolean: Convert = (point) => {
     return number === undefined ? undefined : (number !== "0").toString();
 };
 
+export interface SettingRange {
+    min: number;
+    max: number;
+    step: number;
+}
+
+/** Parses a requested setting, only multiples of the step in the range are valid */
+export function parseSetting(value: string, { min, max, step }: SettingRange): number | undefined {
+    if (!/^-?\d+(\.\d+)?$/.test(value)) return undefined;
+    const number = Number(value);
+    return number >= min && number <= max && Number.isInteger(number / step) ? number : undefined;
+}
+
 const COMPRESSOR_STATUS_ID = "44064";
 const COMPRESSOR_OFF = "20";
 
