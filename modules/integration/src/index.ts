@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Logger, logger } from "./logger.js";
 import { startHealthcheckServer } from "./server.js";
 import { LocalStorage } from "./localstorage.js";
+import { redactSecrets } from "./utils/redact.js";
 
 const HELP = `Usage: yarn workspace integration start --config <path>
 
@@ -39,14 +40,15 @@ if (!args.config) {
 let config: Config
 try {
     config = SchemaGeneral.parse(parseYaml(await readFile(args.config, "utf8")))
-    logger.info("Config loaded", JSON.stringify(config))
+    logger.info("Config loaded", JSON.stringify(redactSecrets(config)))
 } catch (err) {
     if (err instanceof z.ZodError) {
         for (const issue of err.issues) {
             logger.error(`Config validation failed, ${issue.message}, path: ${issue.path.join(".")}`)
         }
     } else {
-        logger.error(`Failed to read config ${args.config}`, err instanceof Error ? err.message : err)
+        // Only the first line, YAML errors continue with an excerpt of the file, which may contain secrets
+        logger.error(`Failed to read config ${args.config}`, err instanceof Error ? err.message.split("\n")[0] : err)
     }
     process.exit(1)
 }

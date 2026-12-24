@@ -60,3 +60,11 @@ devices:
     solaxApiKey:
     solaxRegistrationNumber:
     solaxMqttPassword:
+  BOT-NIBE1:
+    name: Tepelné čerpadlo
+    type: myuplink
+    # Credentials from https://dev.myuplink.com/apps, created with the same account as the mobile app
+    myuplinkClientId: 'CLIENT_ID'
+    myuplinkClientSecret: 'CLIENT_SECRET'
+    # Optional: required only if the account has more than one device
+    # myuplinkDeviceId: 'DEVICE_ID'

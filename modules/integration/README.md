@@ -178,6 +178,10 @@ rebuilds and waits for an active rebuild before disconnecting all clients.
   - filtration, bubbles, temperature, pumps
 - Solax inverter - integrated via Solax Cloud service, since gen X3 does not allow reading of MQTT messages (before it was just plain JSON)
   - Reading of all available values
+- NIBE heat pump - integrated via [myUplink](https://dev.myuplink.com/) cloud API, read-only (tested with SMO 20, [manual](./docs/nibe-smo20-installer-manual.en.md))
+  - temperatures: room, target, outdoor, supply, return
+  - compressor status, current activity, power consumption, heat output, circulation pump speed, alarms
+  - room sensor control
 - Yamaha reciever - [API spec](./_media/yamaha_API_spec.pdf)
   - turn on/off
   - change input
