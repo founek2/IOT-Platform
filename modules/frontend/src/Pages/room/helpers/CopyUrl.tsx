@@ -84,7 +84,7 @@ export function CopyUrlContext({ children, propertyId, value, className }: CopyU
     };
 
     return (
-        <div {...bind} onContextMenu={mouseClick} className={clsx(className)}>
+        <div {...bind} className={clsx(className)}>
             {children}
             <Menu
                 keepMounted
