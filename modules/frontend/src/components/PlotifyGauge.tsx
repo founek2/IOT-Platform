@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import React, { Suspense, lazy } from 'react';
 import { useAppSelector } from '../hooks/index.js';
 import { getColorMode } from '../selectors/getters.js';
+import { plotifyColors } from './plotifyColors.js';
 
 const PlotlyChart = lazy(() => import(/* webpackChunkName: 'PlotifyChart' */ './PlotifyChart'));
 // rgba(255, 255, 255, 0.7);
@@ -10,6 +11,8 @@ const layout = (mode: 'light' | 'dark') => ({
     plot_bgcolor: mode === 'dark' ? 'rgba(0,0,0,0)' : 'rgb(255, 255, 255)',
     paper_bgcolor: mode === 'dark' ? 'rgba(0,0,0,0)' : 'rgb(255, 255, 255)',
     colorway: ['#4E86EC', '#DC3912', '#FF9900', '#109618', '#990099', '#0099C6', '#DD4477'],
+    // value and title of the gauge
+    font: { color: plotifyColors(mode).text },
     autosize: true,
     height: 200,
     // title: 'A Fancy Plot',
@@ -18,17 +21,17 @@ const layout = (mode: 'light' | 'dark') => ({
         showgrid: false,
         nticks: 4,
         tickfont: {
-            color: mode === 'dark' ? '#121212' : undefined,
+            color: plotifyColors(mode).text,
         },
 
         // tickmode: 'auto',
     },
     yaxis: {
-        gridcolor: mode === 'dark' ? '#121212' : undefined,
+        gridcolor: plotifyColors(mode).grid,
         nticks: 4,
         tickmode: 'auto',
         tickfont: {
-            color: mode === 'dark' ? '#121212' : undefined,
+            color: plotifyColors(mode).text,
         },
     },
     margin: {

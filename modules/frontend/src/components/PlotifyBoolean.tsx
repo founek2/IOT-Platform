@@ -4,6 +4,7 @@ import { subDays } from 'date-fns';
 import React, { lazy, Suspense } from 'react';
 import { useAppSelector } from '../hooks/index.js';
 import { getColorMode } from '../selectors/getters.js';
+import { plotifyColors } from './plotifyColors.js';
 
 const PlotlyChart = lazy(() => import(/* webpackChunkName: 'PlotifyChart' */ './PlotifyChart'));
 
@@ -19,7 +20,7 @@ const layout = (mode: 'light' | 'dark') => ({
         nticks: 2,
         zeroline: false,
         tickfont: {
-            color: mode === 'dark' ? '#121212' : undefined,
+            color: plotifyColors(mode).text,
         },
     },
     xaxis: {
@@ -28,7 +29,7 @@ const layout = (mode: 'light' | 'dark') => ({
         range: [subDays(new Date(), 1), new Date()],
         zeroline: false,
         tickfont: {
-            color: mode === 'dark' ? '#121212' : undefined,
+            color: plotifyColors(mode).text,
         },
     },
     margin: {
